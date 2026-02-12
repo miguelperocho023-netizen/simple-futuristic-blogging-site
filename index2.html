@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEURAL_INK // Spatial Blogging</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #00f3ff;
+            --glass: rgba(255, 255, 255, 0.03);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            background: #050505;
+            color: #e0e0e0;
+            font-family: 'Space Grotesk', sans-serif;
+            overflow-x: hidden;
+            margin: 0;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Glassmorphism Cards */
+        .glass-card {
+            background: var(--glass);
+            backdrop-filter: blur(15px) saturate(160%);
+            border: 1px solid var(--border);
+            transition: all 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+
+        .glass-card:hover {
+            border-color: var(--accent);
+            transform: translateY(-10px) scale(1.02);
+            box-shadow: 0 0 40px rgba(0, 243, 255, 0.1);
+        }
+
+        .kinetic-text {
+            background: linear-gradient(90deg, #fff, var(--accent), #fff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shine 8s linear infinite;
+        }
+
+        @keyframes shine {
+            to { background-position: 200% center; }
+        }
+
+        /* The Orbital Dock */
+        .dock-wrapper {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.8rem;
+            background: rgba(10, 10, 10, 0.7);
+            backdrop-filter: blur(25px) saturate(200%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 2.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+        }
+
+        .dock-item {
+            position: relative;
+            width: 55px;
+            height: 55px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1.5rem;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .dock-item:hover {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .dock-item::after {
+            content: attr(data-label);
+            position: absolute;
+            bottom: 75px;
+            padding: 0.4rem 0.8rem;
+            background: #fff;
+            color: #000;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            border-radius: 4px;
+            opacity: 0;
+            transform: translateY(10px);
+            pointer-events: none;
+            transition: 0.2s;
+        }
+
+        .dock-item:hover::after {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .live-dot {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 6px;
+            height: 6px;
+            background: #00f3ff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #00f3ff;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+
+        .bento-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-auto-rows: 200px;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 768px) {
+            .bento-grid { grid-template-columns: 1fr 1fr; }
+            .dock-wrapper { width: 90%; justify-content: space-around; }
+        }
+    </style>
+</head>
+<body class="p-6 md:p-20">
+
+    <div id="canvas-container"></div>
+
+    <main class="max-w-7xl mx-auto pb-32">
+        <header class="mb-20">
+            <div class="inline-block px-4 py-1 border border-[--accent] text-[--accent] text-[10px] font-bold tracking-[0.3em] uppercase rounded-full mb-6">
+                Status: Online // System 2026
+            </div>
+            <h1 class="text-7xl md:text-9xl font-bold tracking-tighter mb-6 leading-none">
+                NEURAL <br/> <span class="kinetic-text italic">DESIGN</span>
+            </h1>
+            <p class="max-w-xl text-zinc-500 text-lg leading-relaxed">
+                Exploring the intersection of generative intelligence, spatial interfaces, and the future of the decentralized web.
+            </p>
+        </header>
+
+        <div class="bento-grid">
+            <div class="glass-card rounded-[3rem] p-10 col-span-4 md:col-span-2 row-span-2 flex flex-col justify-end relative overflow-hidden group">
+                <div class="absolute top-0 right-0 p-10 text-[--accent] opacity-10 text-9xl font-bold group-hover:opacity-30 transition-opacity">01</div>
+                <div class="relative z-10">
+                    <span class="text-[--accent] text-xs font-bold tracking-widest uppercase mb-4 block">Research Paper</span>
+                    <h2 class="text-5xl font-bold mb-6 tracking-tight">The Rise of Agentic UI</h2>
+                    <p class="text-zinc-400 mb-8 text-lg">Why static buttons are becoming obsolete in favor of natural language interfaces.</p>
+                    <button class="w-12 h-12 rounded-full border border-white/20 flex items-center justify-center group-hover:bg-white group-hover:text-black transition-all">
+                        →
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-[2.5rem] p-8 col-span-4 md:col-span-2 row-span-1 flex items-center justify-between border-l-4 border-l-[--accent]">
+                <div>
+                    <h3 class="text-2xl font-bold">Latency: 0.02ms</h3>
+                    <p class="text-zinc-500 italic">Global Edge Optimization</p>
+                </div>
+                <div class="text-[--accent] font-mono text-xs">RUNNING_STABLE</div>
+            </div>
+
+            <div class="glass-card rounded-[2.5rem] col-span-2 md:col-span-1 row-span-1 bg-gradient-to-br from-zinc-800 to-black overflow-hidden relative">
+                <div class="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20"></div>
+                <div class="p-6 h-full flex flex-col justify-between">
+                    <div class="w-8 h-8 rounded-lg bg-[--accent]"></div>
+                    <span class="font-bold text-xs uppercase tracking-widest">Lab Journal</span>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-[2.5rem] p-8 col-span-2 md:col-span-1 row-span-1 flex flex-col justify-center items-center text-center">
+                <span class="text-4xl font-bold kinetic-text">84k</span>
+                <span class="text-[10px] text-zinc-500 uppercase mt-2 tracking-widest">Active Nodes</span>
+            </div>
+        </div>
+    </main>
+
+    <div class="dock-wrapper">
+        <a href="#" class="dock-item" data-label="Nexus">
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+        </a>
+        <a href="#" class="dock-item" data-label="Archives">
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+        </a>
+        <a href="#" class="dock-item" data-label="Lab">
+            <div class="live-dot"></div>
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+        </a>
+        <div class="h-6 w-px bg-white/10 mx-2"></div>
+        <a href="#" class="dock-item" data-label="Intelligence">
+            <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+        </a>
+    </div>
+
+    <script>
+        // BACKGROUND ANIMATION
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const geometry = new THREE.BufferGeometry();
+        const vertices = [];
+        for (let i = 0; i < 3000; i++) {
+            vertices.push(THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000));
+        }
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+        const particles = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0x00f3ff, size: 1.5, transparent: true, opacity: 0.5 }));
+        scene.add(particles);
+        camera.position.z = 1000;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            particles.rotation.y += 0.0003;
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // MAGNETIC DOCK EFFECT
+        const dockItems = document.querySelectorAll('.dock-item');
+        document.addEventListener('mousemove', (e) => {
+            dockItems.forEach(item => {
+                const rect = item.getBoundingClientRect();
+                const x = e.clientX - rect.left - rect.width / 2;
+                const y = e.clientY - rect.top - rect.height / 2;
+                const dist = Math.sqrt(x*x + y*y);
+
+                if (dist < 100) {
+                    const power = (100 - dist) / 100;
+                    item.style.transform = `translate(${x * power * 0.5}px, ${y * power * 0.5}px) scale(${1 + (power * 0.2)})`;
+                } else {
+                    item.style.transform = `translate(0, 0) scale(1)`;
+                }
+            });
+        });
+    </script>
+</body>
+</html>
