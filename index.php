@@ -1,226 +1,78 @@
 <?php
 require_once 'db.php';
-// Professional fetch: only get what you need for the list to save memory
-$posts = $pdo->query("SELECT id, title, excerpt, category, created_at FROM posts ORDER BY created_at DESC")->fetchAll();
+require_once 'post_store.php';
+$preview = !$pdo || getenv('NEURAL_SEED_DEMO') === '1';
+try {
+    $posts = $pdo ? public_posts($pdo) : require 'sample_posts.php';
+} catch (Throwable $e) {
+    $posts = [];
+}
+function e($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
+function h_image($path) { return implode('/', array_map('rawurlencode', array_filter(explode('/', $path), fn($part) => $part !== '.' && $part !== '..'))); }
+function post_date($value) { $timestamp = strtotime($value); return $timestamp ? date('M d, Y', $timestamp) : ''; }
+$featured = $posts[0] ?? null;
+$categories = array_values(array_unique(array_filter(array_column($posts, 'category'))));
+$art = ['assets/earth.jpg', 'assets/circuit.jpg', 'assets/studio.jpg'];
 ?>
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NEURAL_INK // V.2.0.4</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@300;500&display=swap" rel="stylesheet">
-    <style>
-        :root { --accent: #00f3ff; --bg: #030303; }
-        body { 
-            background-color: var(--bg); 
-            color: #d4d4d8; 
-            font-family: 'Inter', sans-serif;
-            -webkit-font-smoothing: antialiased;
-        }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        
-        #canvas-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.6; }
-        
-        /* Subtle Grid Overlay - Pro touch for depth */
-        body::before {
-            content: "";
-            position: fixed; inset: 0;
-            background-image: linear-gradient(to right, #ffffff05 1px, transparent 1px), 
-                              linear-gradient(to bottom, #ffffff05 1px, transparent 1px);
-            background-size: 40px 40px;
-            z-index: 1;
-            pointer-events: none;
-        }
-
-        .post-card {
-            border-bottom: 1px solid rgba(255,255,255,0.05);
-            transition: background 0.2s ease, border-left 0.2s ease;
-        }
-        .post-card:hover { background: rgba(255,255,255,0.02); }
-        .post-card.active { 
-            background: rgba(0, 243, 255, 0.05); 
-            border-left: 3px solid var(--accent);
-        }
-
-        #reader-panel { 
-            transform: translateX(100%); 
-            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-            z-index: 50;
-        }
-        #reader-panel.open { transform: translateX(0); }
-
-        /* Skeleton Animation */
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
-        .skeleton { animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080b10">
+    <title>NEURAL INK — Ideas for what comes next</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/style.css">
+    <script src="assets/app.js" defer></script>
 </head>
-<body class="h-screen flex flex-col overflow-hidden">
-    <div id="canvas-container"></div>
-
-    <header class="relative z-10 h-16 border-b border-white/10 flex justify-between items-center px-8 bg-black/40 backdrop-blur-xl">
-        <div class="flex items-center gap-6">
-            <span class="mono text-[11px] font-medium tracking-[0.4em] text-white uppercase">Neural_Ink // Archive</span>
-            <div class="h-4 w-[1px] bg-white/10 hidden md:block"></div>
-            <span class="mono text-[9px] text-zinc-500 hidden md:block uppercase tracking-widest">Build_v2.0.4 // Stable</span>
-        </div>
-        <nav class="flex items-center gap-8">
-            <a href="admin/login.php" class="mono text-[10px] text-zinc-400 hover:text-[--accent] transition-colors tracking-widest uppercase">Admin_Gate</a>
+<body data-preview="<?= $preview ? 'true' : 'false' ?>">
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="#top" aria-label="Neural Ink home"><span class="brand-mark"><i></i><i></i><i></i></span><span>NEURAL<span class="brand-accent">INK</span><small>AN IDEAS JOURNAL</small></span></a>
+        <div class="side-label">YOUR SPACE</div>
+        <nav class="side-nav" aria-label="Main navigation">
+            <a class="nav-item active" href="#top"><span class="nav-icon">◈</span> Discover <span class="nav-arrow">↗</span></a>
+            <a class="nav-item" href="#stories"><span class="nav-icon">▤</span> The archive</a>
+            <button class="nav-item" id="saved-toggle" type="button" aria-pressed="false"><span class="nav-icon">◇</span> Saved stories <span class="saved-count">0</span></button>
         </nav>
-    </header>
-
-    <div class="relative z-10 flex-1 flex overflow-hidden">
-        <aside class="w-full md:w-[400px] flex flex-col border-r border-white/10 bg-black/20">
-            <div class="p-6 border-b border-white/10 bg-white/[0.02]">
-                <div class="flex justify-between items-center mb-1">
-                    <span class="mono text-[10px] text-zinc-500 uppercase">Directory</span>
-                    <span class="mono text-[10px] text-[--accent]"><?= count($posts) ?> Nodes</span>
-                </div>
-            </div>
-            
-            <div class="flex-1 overflow-y-auto custom-scroll">
-                <?php foreach($posts as $post): ?>
-                <div class="post-card p-6 relative group cursor-pointer" id="node-<?= $post['id'] ?>" onclick="readNode(<?= $post['id'] ?>)">
-                    <div class="flex items-center gap-3 mb-3">
-                        <span class="mono text-[9px] text-[--accent] px-2 py-0.5 border border-[--accent]/30 rounded uppercase bg-[--accent]/5">
-                            <?= $post['category'] ?>
-                        </span>
-                        <span class="mono text-[9px] text-zinc-600"><?= date('M.d.Y', strtotime($post['created_at'])) ?></span>
-                    </div>
-                    <h2 class="text-lg font-semibold text-white group-hover:text-[--accent] transition-colors leading-snug mb-2">
-                        <?= htmlspecialchars($post['title']) ?>
-                    </h2>
-                    <p class="text-xs text-zinc-500 line-clamp-2 leading-relaxed italic">
-                        <?= htmlspecialchars($post['excerpt']) ?>
-                    </p>
-                </div>
-                <?php endforeach; ?>
-            </div>
-        </aside>
-
-        <main id="reader-panel" class="fixed inset-y-0 right-0 w-full md:w-[calc(100%-400px)] flex flex-col bg-[#050505] shadow-2xl">
-            <div class="h-16 border-b border-white/10 flex items-center justify-between px-8 bg-black/40">
-                <button onclick="closeReader()" class="mono text-[10px] text-zinc-500 hover:text-white transition-colors uppercase tracking-widest flex items-center gap-2">
-                    <span class="text-lg">←</span> Return_to_List
-                </button>
-                <div id="reader-meta" class="mono text-[9px] text-zinc-600 hidden md:block"></div>
-            </div>
-            
-            <div id="reader-content" class="flex-1 overflow-y-auto bg-transparent custom-scroll">
-                <div class="h-full flex items-center justify-center text-zinc-800 mono text-xs tracking-[0.5em] uppercase">
-                    Idle_Standby // Select_Node
-                </div>
-            </div>
-        </main>
-    </div>
-
-    <script>
-        // High-level state management
-        let currentActiveId = null;
-
-        async function readNode(id) {
-            if (currentActiveId) document.getElementById(`node-${currentActiveId}`)?.classList.remove('active');
-            
-            const panel = document.getElementById('reader-panel');
-            const content = document.getElementById('reader-content');
-            const meta = document.getElementById('reader-meta');
-            const nodeEl = document.getElementById(`node-${id}`);
-            
-            currentActiveId = id;
-            nodeEl.classList.add('active');
-            panel.classList.add('open');
-            
-            // Pro skeleton loader
-            content.innerHTML = `
-                <div class="max-w-3xl mx-auto p-12 md:p-24 space-y-8">
-                    <div class="h-4 w-24 bg-white/5 skeleton rounded"></div>
-                    <div class="h-12 w-full bg-white/5 skeleton rounded"></div>
-                    <div class="h-64 w-full bg-white/5 skeleton rounded"></div>
-                    <div class="space-y-4 pt-8">
-                        <div class="h-4 w-full bg-white/5 skeleton rounded"></div>
-                        <div class="h-4 w-full bg-white/5 skeleton rounded"></div>
-                        <div class="h-4 w-2/3 bg-white/5 skeleton rounded"></div>
-                    </div>
-                </div>
-            `;
-
-            try {
-                const res = await fetch(`get_post.php?id=${id}`);
-                const data = await res.json();
-                
-                meta.innerText = `HASH: ${btoa(data.id).substring(0, 8)} // DATA_LOAD_OK`;
-                
-                content.innerHTML = `
-                    <article class="max-w-3xl mx-auto p-12 md:p-24 animate-in fade-in duration-700">
-                        <div class="mono text-[11px] text-[--accent] mb-6 flex items-center gap-2 uppercase tracking-[0.2em]">
-                            <span class="w-1 h-1 bg-[--accent] rounded-full"></span>
-                            ${data.category}
-                        </div>
-                        
-                        <h1 class="text-4xl md:text-6xl font-bold text-white mb-10 tracking-tight leading-tight">
-                            ${data.title}
-                        </h1>
-
-                        ${data.image_path ? `
-                            <div class="relative group mb-12">
-                                <div class="absolute -inset-1 bg-gradient-to-r from-[--accent] to-blue-600 rounded-2xl blur opacity-10 group-hover:opacity-20 transition duration-1000"></div>
-                                <img src="uploads/${data.image_path}" class="relative w-full rounded-xl border border-white/10 grayscale hover:grayscale-0 transition-all duration-700">
-                            </div>
-                        ` : ''}
-
-                        <div class="prose prose-invert prose-cyan max-w-none text-zinc-400 leading-relaxed text-lg space-y-6">
-                            ${data.content}
-                        </div>
-                        
-                        <footer class="mt-20 pt-10 border-t border-white/5 mono text-[10px] text-zinc-600 uppercase flex justify-between">
-                            <span>Node_Origin: Local_Host</span>
-                            <span>Timestamp: ${data.created_at}</span>
-                        </footer>
+        <div class="side-label topics-label">EXPLORE TOPICS</div>
+        <div class="topic-links">
+            <?php foreach (array_slice($categories, 0, 4) as $category): ?>
+            <button type="button" class="topic-link" data-topic="<?= e($category) ?>"><span>✳</span><?= e($category) ?></button>
+            <?php endforeach; ?>
+        </div>
+        <div class="side-bottom"><div class="side-orbit">✳</div><p>Stay curious.<br><strong>Keep exploring.</strong></p><span>INDEPENDENT THOUGHT<br>FOR A CHANGING WORLD</span></div>
+    </aside>
+    <main class="main" id="top">
+        <header class="topbar"><div class="mobile-brand">✳ &nbsp; NEURAL<span>INK</span></div><div class="breadcrumb"><span>THE JOURNAL</span><b>/</b> DISCOVER</div><div class="top-actions"><button class="search-shortcut" type="button" aria-label="Search stories">⌕ <span>Search stories</span><kbd>/</kbd></button><button class="mobile-saved" type="button" aria-label="Show saved stories" aria-pressed="false">♡ <span class="mobile-saved-count">0</span></button><a href="admin.php" class="about-link">Admin <span>↗</span></a><a href="#about" class="about-link">About <span>↗</span></a></div></header>
+        <div class="page-content">
+            <section class="intro"><div><div class="eyebrow"><span class="live-dot"></span> AN INDEPENDENT JOURNAL FOR CURIOUS MINDS</div><h1>Ideas for <em>what's next.</em></h1><p>Thoughtful perspectives on technology, design, and the world we're becoming.</p></div><div class="intro-index"><span>EST. 2026</span><span>✳</span><span>ISSUE 001</span></div></section>
+            <?php if ($preview): ?><div class="preview-notice">✳ &nbsp; You're exploring a preview collection. Connect your database to publish your own stories.</div><?php endif; ?>
+            <?php if ($featured): ?>
+            <section class="featured" aria-labelledby="featured-title">
+                <div class="feature-image"<?= !empty($featured['image_path']) ? ' style="background-image: url(&quot;uploads/' . h_image($featured['image_path']) . '&quot;)"' : '' ?>></div><div class="feature-overlay"></div>
+                <div class="feature-top"><span><span class="live-dot"></span> THE FEATURED STORY</span><span>01 / <?= str_pad((string) count($posts), 2, '0', STR_PAD_LEFT) ?></span></div>
+                <div class="feature-content"><div class="feature-kicker"><?= e($featured['category']) ?> <span>✳</span> THE BIG PICTURE</div><h2 id="featured-title"><?= e($featured['title']) ?></h2><p><?= e($featured['excerpt']) ?></p><button class="feature-button read-post" data-id="<?= e($featured['id']) ?>" type="button">Read the story <span>↗</span></button></div>
+                <div class="feature-bottom"><span>WORDS FOR THE CURIOUS</span><span><?= e(post_date($featured['created_at'])) ?> &nbsp; / &nbsp; NEURAL INK</span></div>
+            </section>
+            <?php endif; ?>
+            <section class="stories-section" id="stories"><div class="section-heading"><div><div class="eyebrow muted">THE LATEST THINKING <span>✳</span></div><h2>Fresh from the journal<span>.</span></h2></div><span class="section-note">A LITTLE SOMETHING TO THINK ABOUT &nbsp; ↘</span></div>
+                <div class="filter-row"><div class="filters" aria-label="Filter stories"><button type="button" class="filter active" data-filter="all">All stories</button><?php foreach ($categories as $category): ?><button type="button" class="filter" data-filter="<?= e($category) ?>"><?= e($category) ?></button><?php endforeach; ?></div><label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Search the journal" aria-label="Search the journal"><kbd>/</kbd></label></div>
+                <div class="story-grid" id="story-grid">
+                    <?php foreach ($posts as $index => $post): ?>
+                    <article class="story-card" data-id="<?= e($post['id']) ?>" data-category="<?= e($post['category']) ?>" data-search="<?= e($post['title'] . ' ' . $post['excerpt'] . ' ' . $post['category']) ?>">
+                        <button type="button" class="card-image read-post" data-id="<?= e($post['id']) ?>" aria-label="Read <?= e($post['title']) ?>" style="background-image: url('<?= !empty($post['image_path']) ? 'uploads/' . h_image($post['image_path']) : e($art[$index % count($art)]) ?>')"><span class="image-index">0<?= $index + 1 ?> / JOURNAL</span><span class="image-arrow">↗</span></button>
+                        <div class="card-meta"><span><?= e($post['category']) ?></span><span><?= e(post_date($post['created_at'])) ?></span></div><button type="button" class="card-title read-post" data-id="<?= e($post['id']) ?>"><?= e($post['title']) ?></button><p><?= e($post['excerpt']) ?></p><div class="card-footer"><button type="button" class="text-link read-post" data-id="<?= e($post['id']) ?>">Read story <span>↗</span></button><button type="button" class="save-button" data-id="<?= e($post['id']) ?>" aria-label="Save <?= e($post['title']) ?>" aria-pressed="false">♡</button></div>
                     </article>
-                `;
-            } catch (err) {
-                content.innerHTML = `<div class="p-24 mono text-red-500">CRITICAL_ERROR: Could_Not_Retrieve_Node_Data</div>`;
-            }
-        }
-
-        function closeReader() {
-            document.getElementById('reader-panel').classList.remove('open');
-            if (currentActiveId) document.getElementById(`node-${currentActiveId}`)?.classList.remove('active');
-        }
-
-        // Close on ESC
-        window.addEventListener('keydown', (e) => { if(e.key === "Escape") closeReader(); });
-
-        // Background Logic (Throttled for Performance)
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
-        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(window.devicePixelRatio);
-        document.getElementById('canvas-container').appendChild(renderer.domElement);
-        
-        const geometry = new THREE.BufferGeometry();
-        const verts = [];
-        for (let i=0; i<1500; i++) verts.push(THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000));
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-        const stars = new THREE.Points(geometry, new THREE.PointsMaterial({color: 0x00f3ff, size: 0.8, transparent: true, opacity: 0.3}));
-        scene.add(stars); camera.position.z = 1000;
-
-        function animate() {
-            requestAnimationFrame(animate);
-            stars.rotation.y += 0.00015;
-            renderer.render(scene, camera);
-        }
-        animate();
-
-        // Handle window resize
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-    </script>
+                    <?php endforeach; ?>
+                </div><div id="empty-state" class="empty-state" hidden>No stories found. Try another search or topic.</div>
+            </section>
+            <footer id="about"><div><div class="footer-mark">✳</div><h2>For the endlessly curious<span>.</span></h2><p>Neural Ink is an independent journal exploring ideas that shape what's next.</p></div><div class="footer-meta">MADE FOR OPEN MINDS<br>© NEURAL INK 2026</div></footer>
+        </div>
+    </main>
+</div>
+<div class="reader-backdrop" id="reader-backdrop" hidden></div><aside class="reader" id="reader" role="dialog" aria-modal="true" aria-label="Story reader" aria-hidden="true"><div class="reader-bar"><span>✳ &nbsp; NEURAL INK / THE JOURNAL</span><button id="close-reader" type="button" aria-label="Close story">✕</button></div><div class="reader-body" id="reader-body" tabindex="-1"></div></aside>
 </body>
 </html>
